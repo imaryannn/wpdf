@@ -136,19 +136,8 @@ a:hover {
     gap: 0.625rem;
 }
 
-.logo {
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    background: var(--primary);
-    color: var(--on-accent);
-    font: 800 1.125rem/1 var(--font-display);
-}
-
 .logo-text {
-    font: 800 1.25rem/1 var(--font-display);
+    font: 800 1.375rem/1 var(--font-display);
     letter-spacing: -0.05em;
 }
 
