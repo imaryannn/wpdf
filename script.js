@@ -1,9 +1,7 @@
 // Global showAlert function
 function showAlert(message, type = 'danger') {
-    console.log('showAlert called:', message, type);
     const alertContainer = document.getElementById('alert-container');
     if (!alertContainer) {
-        console.error('Alert container not found');
         return;
     }
     
@@ -11,12 +9,10 @@ function showAlert(message, type = 'danger') {
     alertDiv.className = `alert alert-${type}`;
     alertDiv.textContent = message;
     alertContainer.appendChild(alertDiv);
-    console.log('Alert added to container');
     
     setTimeout(() => {
         if (alertDiv.parentNode) {
             alertDiv.remove();
-            console.log('Alert removed');
         }
     }, 5000);
 }
@@ -27,107 +23,53 @@ if (typeof pdfjsLib !== 'undefined') {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('WPDF app initializing...');
-    
-    // Add click debugging
-    document.addEventListener('click', function(e) {
-        console.log('Click detected on:', e.target, 'Classes:', e.target.className);
-    });
-    
-    // Initialize components
     setupThemeSwitcher();
-    initializeHamburger();
     initializeUpload();
     initializeNavigation();
-    
-    console.log('WPDF app initialized');
 });
 
-// Global setupUploadSection function
 function setupUploadSection(dropZone, fileInput, browseBtn, fileHandler) {
-    console.log('Setting up upload section:', dropZone.id);
-    
-    // Make drop zone clickable
-    dropZone.addEventListener('click', function(e) {
-        // Don't trigger if clicking the browse button
-        if (e.target.closest('button')) {
+    dropZone.addEventListener('click', event => {
+        if (!event.target.closest('button')) fileInput.click();
+    });
+    browseBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => fileHandler(fileInput.files));
+
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+        dropZone.addEventListener(type, event => event.preventDefault());
+    }
+
+    for (const type of ['dragenter', 'dragover']) {
+        dropZone.addEventListener(type, () => dropZone.classList.add('drop-zone-active'));
+    }
+
+    dropZone.addEventListener('dragleave', event => {
+        if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove('drop-zone-active');
+    });
+
+    dropZone.addEventListener('drop', event => {
+        dropZone.classList.remove('drop-zone-active');
+
+        const accept = fileInput.accept.split(',');
+        const droppedFiles = Array.from(event.dataTransfer.files).filter(file =>
+            accept.some(type => type.startsWith('.') ? file.name.toLowerCase().endsWith(type) : file.type === type)
+        );
+
+        if (!droppedFiles.length) {
+            showAlert('Choose a file in one of the supported formats.', 'danger');
             return;
         }
-        
-        console.log('Drop zone clicked:', dropZone.id);
-        e.preventDefault();
-        e.stopPropagation();
-        
-        try {
-            fileInput.click();
-            console.log('File input clicked successfully for:', dropZone.id);
-        } catch (error) {
-            console.error('Error clicking file input:', error);
+
+        const selection = new DataTransfer();
+        for (const file of fileInput.multiple ? droppedFiles : droppedFiles.slice(0, 1)) {
+            selection.items.add(file);
         }
-    });
-    
-    // Browse button click handler
-    if (browseBtn) {
-        browseBtn.addEventListener('click', function(e) {
-            console.log('Browse button clicked for:', dropZone.id);
-            e.preventDefault();
-            e.stopPropagation();
-            
-            try {
-                fileInput.click();
-                console.log('File input clicked via browse button for:', dropZone.id);
-            } catch (error) {
-                console.error('Error clicking file input via browse button:', error);
-            }
-        });
-    }
-    
-    // Handle file selection
-    fileInput.addEventListener('change', function(e) {
-        console.log('File input changed for:', dropZone.id, 'files:', e.target.files.length);
-        
-        if (e.target.files.length > 0) {
-            console.log('File details for', dropZone.id + ':');
-            Array.from(e.target.files).forEach((file, index) => {
-                console.log(`File ${index + 1}:`, {
-                    name: file.name,
-                    type: file.type,
-                    size: file.size
-                });
-            });
-        }
-        
-        fileHandler(e.target.files);
-    });
-    
-    // Handle drag and drop
-    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-        });
-    });
-    
-    ['dragenter', 'dragover'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function() {
-            dropZone.classList.add('drop-zone-active');
-        });
-    });
-    
-    ['dragleave', 'drop'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function() {
-            dropZone.classList.remove('drop-zone-active');
-        });
-    });
-    
-    dropZone.addEventListener('drop', function(e) {
-        console.log('Files dropped on:', dropZone.id, 'files:', e.dataTransfer.files.length);
-        fileHandler(e.dataTransfer.files);
+        fileInput.files = selection.files;
+        fileHandler(fileInput.files);
     });
 }
 
 function initializeUpload() {
-    console.log('Setting up upload functionality...');
     
     // PDF Merger section
     const dropZone = document.getElementById('drop-zone');
@@ -160,8 +102,6 @@ function initializeUpload() {
     const docsFileInput = document.getElementById('docs-file-input');
     const docsBrowseBtn = document.getElementById('docs-browse-btn');
     
-    let uploadedFiles = [];
-    
     // Setup PDF Merger upload
     if (dropZone && fileInput) {
         setupUploadSection(dropZone, fileInput, browseBtn, handleFiles);
@@ -170,7 +110,6 @@ function initializeUpload() {
     // Setup PDF Splitter upload
     if (splitDropZone && splitFileInput) {
         setupUploadSection(splitDropZone, splitFileInput, splitBrowseBtn, (files) => {
-            console.log('Split files selected:', files.length);
             if (files.length > 0 && files[0].type === 'application/pdf') {
                 const prompt = splitDropZone.querySelector('.drop-zone-prompt');
                 if (prompt) {
@@ -187,7 +126,6 @@ function initializeUpload() {
     // Setup PDF Compressor upload
     if (compressDropZone && compressFileInput) {
         setupUploadSection(compressDropZone, compressFileInput, compressBrowseBtn, (files) => {
-            console.log('Compress files selected:', files.length);
             if (files.length > 0 && files[0].type === 'application/pdf') {
                 const prompt = compressDropZone.querySelector('.drop-zone-prompt');
                 if (prompt) {
@@ -204,7 +142,6 @@ function initializeUpload() {
     // Setup Images to PDF upload
     if (imageDropZone && imageFileInput) {
         setupUploadSection(imageDropZone, imageFileInput, imageBrowseBtn, (files) => {
-            console.log('Image files selected:', files.length);
             const imageFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
             if (imageFiles.length > 0) {
                 const prompt = imageDropZone.querySelector('.drop-zone-prompt');
@@ -225,7 +162,6 @@ function initializeUpload() {
     // Setup PDF to Images upload
     if (extractDropZone && extractFileInput) {
         setupUploadSection(extractDropZone, extractFileInput, extractBrowseBtn, async (files) => {
-            console.log('Extract files selected:', files.length);
             if (files.length > 0 && files[0].type === 'application/pdf') {
                 const prompt = extractDropZone.querySelector('.drop-zone-prompt');
                 if (prompt) {
@@ -245,7 +181,6 @@ function initializeUpload() {
     // Setup Docs to PDF upload
     if (docsDropZone && docsFileInput) {
         setupUploadSection(docsDropZone, docsFileInput, docsBrowseBtn, (files) => {
-            console.log('Docs files selected:', files.length);
             const supportedFiles = Array.from(files).filter(file => {
                 const supportedTypes = [
                     'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // DOCX
@@ -267,7 +202,7 @@ function initializeUpload() {
             if (supportedFiles.length > 0) {
                 const prompt = docsDropZone.querySelector('.drop-zone-prompt');
                 if (prompt) {
-                    prompt.innerHTML = `Selected ${supportedFiles.length} document(s)<br><small>Ready for conversion</small>`;
+                    prompt.textContent = `${supportedFiles.length} document${supportedFiles.length === 1 ? '' : 's'} selected`;
                 }
                 const docsOptions = document.getElementById('docs-options');
                 if (docsOptions) {
@@ -275,7 +210,7 @@ function initializeUpload() {
                 }
                 
                 // Show document preview
-                showDocsPreview(supportedFiles);
+                showDocsPreview(supportedFiles, Array.from(files));
             } else {
                 showAlert('Please select supported document files (DOCX, PPTX, TXT, RTF, HTML)', 'danger');
             }
@@ -284,105 +219,22 @@ function initializeUpload() {
     
 
     
-    // Handle file selection
-    fileInput.addEventListener('change', function(e) {
-        console.log('File input change event triggered');
-        console.log('Files selected:', e.target.files.length);
-        
-        if (e.target.files.length > 0) {
-            console.log('File details:');
-            Array.from(e.target.files).forEach((file, index) => {
-                console.log(`File ${index + 1}:`, {
-                    name: file.name,
-                    type: file.type,
-                    size: file.size
-                });
-            });
-        }
-        
-        handleFiles(e.target.files);
-    });
-    
-    // Handle drag and drop
-    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            console.log('Drag event:', eventName);
-        });
-    });
-    
-    ['dragenter', 'dragover'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function() {
-            console.log('Adding active class for:', eventName);
-            dropZone.classList.add('drop-zone-active');
-        });
-    });
-    
-    ['dragleave', 'drop'].forEach(eventName => {
-        dropZone.addEventListener(eventName, function() {
-            console.log('Removing active class for:', eventName);
-            dropZone.classList.remove('drop-zone-active');
-        });
-    });
-    
-    dropZone.addEventListener('drop', function(e) {
-        console.log('Files dropped:', e.dataTransfer.files.length);
-        handleFiles(e.dataTransfer.files);
-    });
-    
     function handleFiles(files) {
-        console.log('handleFiles called with:', files.length, 'files');
-        
-        if (files.length === 0) {
-            console.log('No files to process');
-            return;
-        }
-        
-        // Filter PDF files
-        console.log('Filtering PDF files...');
-        uploadedFiles = Array.from(files).filter(file => {
-            const isPdf = file.type === 'application/pdf';
-            console.log(`File ${file.name}: type=${file.type}, isPdf=${isPdf}`);
-            return isPdf;
-        });
-        
-        console.log('PDF files found:', uploadedFiles.length);
-        
-        if (uploadedFiles.length === 0) {
-            console.log('No PDF files found, showing alert');
-            showAlert('Please select PDF files only', 'danger');
-            return;
-        }
-        
-        // Update UI
-        console.log('Updating UI...');
+        const pdfFiles = Array.from(files).filter(file => file.type === 'application/pdf');
+        submitBtn.disabled = !pdfFiles.length;
+
         const prompt = dropZone.querySelector('.drop-zone-prompt');
-        if (prompt) {
-            const fileCount = uploadedFiles.length;
-            let fileNames = uploadedFiles.slice(0, 3).map(f => f.name).join(', ');
-            if (uploadedFiles.length > 3) {
-                fileNames += ` and ${uploadedFiles.length - 3} more`;
-            }
-            const newText = `Selected ${fileCount} file${fileCount !== 1 ? 's' : ''}: ${fileNames}`;
-            prompt.textContent = newText;
-            console.log('Updated prompt text to:', newText);
-        } else {
-            console.error('Drop zone prompt element not found');
+        if (!pdfFiles.length) {
+            prompt.textContent = 'Drop your PDFs here';
+            if (files.length) showAlert('Please select PDF files only.', 'danger');
+            return;
         }
-        
-        // Enable submit button
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            console.log('Submit button enabled');
-        } else {
-            console.error('Submit button not found');
-        }
-        
-        const successMessage = `Successfully selected ${uploadedFiles.length} PDF file${uploadedFiles.length !== 1 ? 's' : ''}`;
-        showAlert(successMessage, 'success');
+
+        const names = pdfFiles.slice(0, 3).map(file => file.name).join(', ');
+        const remaining = pdfFiles.length > 3 ? ` and ${pdfFiles.length - 3} more` : '';
+        prompt.textContent = `${names}${remaining}`;
     }
-    
+
     // Initialize PDF processing functionality
     initializePDFProcessing();
     
@@ -392,141 +244,136 @@ function initializeUpload() {
     // Initialize PDF Merger workflow buttons
     initializeMergerWorkflow();
     
-    console.log('Upload functionality ready');
 }
 
 function initializeMergerWorkflow() {
-    const submitBtn = document.getElementById('submit-btn');
-    const backToUploadBtn = document.getElementById('back-to-upload-btn');
-    const mergeBtn = document.getElementById('merge-btn');
-    const startOverBtn = document.getElementById('start-over-btn');
-    
-    let uploadedFiles = [];
-    
-    // Continue to Arrange button
-    if (submitBtn) {
-        submitBtn.addEventListener('click', function() {
-            const fileInput = document.getElementById('file-input');
-            if (!fileInput || fileInput.files.length === 0) {
-                showAlert('Please select PDF files first', 'danger');
-                return;
-            }
-            
-            uploadedFiles = Array.from(fileInput.files).filter(file => file.type === 'application/pdf');
-            if (uploadedFiles.length === 0) {
-                showAlert('No valid PDF files selected', 'danger');
-                return;
-            }
-            
-            showPreviewSection(uploadedFiles);
-        });
-    }
-    
-    // Back to Upload button
-    if (backToUploadBtn) {
-        backToUploadBtn.addEventListener('click', function() {
-            document.getElementById('pdf-merger-section').style.display = 'block';
-            document.getElementById('preview-section').style.display = 'none';
-        });
-    }
-    
-    // Merge Files button
-    if (mergeBtn) {
-        mergeBtn.addEventListener('click', async function() {
-            const fileList = document.getElementById('file-list');
-            const fileItems = fileList.querySelectorAll('.file-item');
-            
-            if (fileItems.length === 0) {
-                showAlert('No files to merge', 'danger');
-                return;
-            }
-            
-            mergeBtn.disabled = true;
-            mergeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Merging...';
-            
-            try {
-                const orderedFiles = Array.from(fileItems).map(item => {
-                    const fileName = item.querySelector('.file-name').textContent;
-                    return uploadedFiles.find(file => file.name === fileName);
-                }).filter(file => file);
-                
-                await mergePDFs(orderedFiles);
-                showDownloadSection();
-            } catch (error) {
-                showAlert('Error merging PDFs: ' + error.message, 'danger');
-                console.error('Error:', error);
-            } finally {
-                mergeBtn.disabled = false;
-                mergeBtn.innerHTML = '<i class="fas fa-object-group"></i> Merge Files';
-            }
-        });
-    }
-    
-    // Start Over button
-    if (startOverBtn) {
-        startOverBtn.addEventListener('click', function() {
-            // Reset file input
-            const fileInput = document.getElementById('file-input');
-            if (fileInput) fileInput.value = '';
-            
-            // Reset UI
-            const dropZone = document.getElementById('drop-zone');
-            const prompt = dropZone.querySelector('.drop-zone-prompt');
-            if (prompt) {
-                prompt.textContent = 'Drag & drop PDF files here or click to browse';
-            }
-            
-            const submitBtn = document.getElementById('submit-btn');
-            if (submitBtn) submitBtn.disabled = true;
-            
-            // Show upload section
-            document.getElementById('pdf-merger-section').style.display = 'block';
-            document.getElementById('download-section').style.display = 'none';
-            
-            uploadedFiles = [];
-        });
-    }
-}
-
-function showPreviewSection(files) {
+    const merger = document.getElementById('pdf-merger-section');
+    const upload = document.getElementById('merger-upload-panel');
+    const preview = document.getElementById('preview-section');
+    const result = document.getElementById('download-section');
+    const fileInput = document.getElementById('file-input');
     const fileList = document.getElementById('file-list');
-    fileList.innerHTML = '';
-    
-    files.forEach((file, index) => {
-        const li = document.createElement('li');
-        li.className = 'file-item';
-        li.innerHTML = `
-            <div class="file-icon">
-                <i class="fas fa-file-pdf"></i>
-            </div>
-            <div class="file-info">
-                <div class="file-name">${file.name}</div>
-                <div class="file-size">${formatFileSize(file.size)}</div>
-            </div>
-            <div class="file-actions">
-                <button class="btn-remove" onclick="removeFile(${index})">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-        `;
-        fileList.appendChild(li);
-    });
-    
-    // Initialize sortable
+    const browseBtn = document.getElementById('browse-btn');
+    const submitBtn = document.getElementById('submit-btn');
+    const mergeBtn = document.getElementById('merge-btn');
+    const downloadBtn = document.getElementById('download-btn');
+    let uploadedFiles = [];
+
+    function showPanel(panel, focusTarget) {
+        upload.hidden = panel !== upload;
+        preview.hidden = panel !== preview;
+        result.hidden = panel !== result;
+        if (!merger.hidden) focusTarget.focus();
+    }
+
+    function updateFileActions() {
+        for (const row of fileList.children) {
+            row.querySelector('[data-move="up"]').disabled = !row.previousElementSibling;
+            row.querySelector('[data-move="down"]').disabled = !row.nextElementSibling;
+        }
+        mergeBtn.disabled = !fileList.children.length;
+    }
+
     if (typeof Sortable !== 'undefined') {
         new Sortable(fileList, {
-            animation: 150,
-            ghostClass: 'sortable-ghost'
+            animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150,
+            ghostClass: 'sortable-ghost',
+            onEnd: updateFileActions
         });
     }
-    
-    document.getElementById('pdf-merger-section').style.display = 'none';
-    document.getElementById('preview-section').style.display = 'block';
-}
 
-function showDownloadSection() {
-    document.getElementById('preview-section').style.display = 'none';
-    document.getElementById('download-section').style.display = 'block';
+    submitBtn.addEventListener('click', () => {
+        uploadedFiles = Array.from(fileInput.files).filter(file => file.type === 'application/pdf');
+        if (!uploadedFiles.length) return;
+
+        fileList.replaceChildren();
+        uploadedFiles.forEach((file, index) => {
+            const row = document.createElement('li');
+            row.className = 'file-item';
+            row.dataset.fileIndex = index;
+            row.innerHTML = `
+                <div class="file-icon" aria-hidden="true"><i class="fa-solid fa-file-pdf"></i></div>
+                <div class="file-info">
+                    <div class="file-name"></div>
+                    <div class="file-size"></div>
+                </div>
+                <div class="file-actions">
+                    <button type="button" data-move="up" aria-label="Move up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+                    <button type="button" data-move="down" aria-label="Move down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+                    <button type="button" class="btn-remove" aria-label="Remove file"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </div>
+            `;
+            const fileName = row.querySelector('.file-name');
+            fileName.textContent = file.name;
+            fileName.title = file.name;
+            row.querySelector('.file-size').textContent = formatFileSize(file.size);
+
+            for (const button of row.querySelectorAll('button')) {
+                button.setAttribute('aria-label', `${button.getAttribute('aria-label')}: ${file.name}`);
+            }
+            fileList.append(row);
+        });
+        updateFileActions();
+        showPanel(preview, preview.querySelector('h2'));
+    });
+
+    fileList.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || mergeBtn.dataset.processing) return;
+
+        const row = button.closest('li');
+        if (button.classList.contains('btn-remove')) {
+            const nextRow = row.nextElementSibling || row.previousElementSibling;
+            row.remove();
+            updateFileActions();
+            (nextRow?.querySelector('.btn-remove') || document.getElementById('back-to-upload-btn')).focus();
+            return;
+        }
+
+        const movesUp = button.dataset.move === 'up';
+        const sibling = movesUp ? row.previousElementSibling : row.nextElementSibling;
+        if (!sibling) return;
+
+        if (movesUp) sibling.before(row);
+        else sibling.after(row);
+        updateFileActions();
+        const opposite = movesUp ? 'down' : 'up';
+        (button.disabled ? row.querySelector(`[data-move="${opposite}"]`) : button).focus();
+    });
+
+    document.getElementById('back-to-upload-btn').addEventListener('click', () => {
+        if (!mergeBtn.dataset.processing) showPanel(upload, submitBtn);
+    });
+
+    mergeBtn.addEventListener('click', async () => {
+        const orderedFiles = Array.from(fileList.children, row => uploadedFiles[row.dataset.fileIndex]);
+        mergeBtn.disabled = true;
+        mergeBtn.dataset.processing = 'true';
+        const originalLabel = mergeBtn.innerHTML;
+        mergeBtn.textContent = 'Merging…';
+
+        try {
+            await mergePDFs(orderedFiles);
+            showPanel(result, result.querySelector('h2'));
+        } catch (error) {
+            showAlert('Error merging PDFs: ' + error.message, 'danger');
+        } finally {
+            delete mergeBtn.dataset.processing;
+            mergeBtn.innerHTML = originalLabel;
+            updateFileActions();
+        }
+    });
+
+    document.getElementById('start-over-btn').addEventListener('click', () => {
+        URL.revokeObjectURL(downloadBtn.href);
+        downloadBtn.removeAttribute('href');
+        fileInput.value = '';
+        fileList.replaceChildren();
+        uploadedFiles = [];
+        upload.querySelector('.drop-zone-prompt').textContent = 'Drop your PDFs here';
+        submitBtn.disabled = true;
+        showPanel(upload, browseBtn);
+    });
 }
 
 function formatFileSize(bytes) {
@@ -535,14 +382,6 @@ function formatFileSize(bytes) {
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-}
-
-function removeFile(index) {
-    const fileList = document.getElementById('file-list');
-    const fileItems = fileList.querySelectorAll('.file-item');
-    if (fileItems[index]) {
-        fileItems[index].remove();
-    }
 }
 
 async function mergePDFs(files) {
@@ -569,7 +408,6 @@ async function mergePDFs(files) {
 }
 
 function initializePDFProcessing() {
-    console.log('Initializing PDF processing...');
     
     // PDF Splitter functionality
     const splitMethods = document.querySelectorAll('.split-method');
@@ -578,26 +416,19 @@ function initializePDFProcessing() {
     let splitMethod = 'range';
     let splitPdfFile = null;
     
-    console.log('Split methods found:', splitMethods.length);
-    console.log('Split button found:', !!splitBtn);
     
     if (splitMethods.length > 0) {
         splitMethods.forEach((method, index) => {
-            console.log(`Adding click listener to split method ${index}:`, method);
             method.addEventListener('click', function(e) {
-                console.log('Split method clicked:', this, 'Method:', this.dataset.method);
                 e.preventDefault();
                 e.stopPropagation();
                 
-                splitMethods.forEach(m => m.classList.remove('active'));
-                this.classList.add('active');
+                selectOption(splitMethods, this);
                 splitMethod = this.dataset.method;
                 
-                console.log('Split method changed to:', splitMethod);
                 
                 if (rangeOptions) {
                     rangeOptions.style.display = splitMethod === 'range' ? 'block' : 'none';
-                    console.log('Range options display:', rangeOptions.style.display);
                 }
             });
         });
@@ -629,7 +460,6 @@ function initializePDFProcessing() {
                 showAlert('PDF successfully split! Check your downloads.', 'success');
             } catch (error) {
                 showAlert('Error splitting PDF: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 splitBtn.disabled = false;
                 splitBtn.innerHTML = '<i class="fas fa-cut"></i> Split PDF';
@@ -638,21 +468,9 @@ function initializePDFProcessing() {
     }
     
     // PDF Compressor functionality
-    const compressionOptions = document.querySelectorAll('.compression-option');
     const compressBtn = document.getElementById('compress-btn');
-    let compressionLevel = 'medium';
     let compressPdfFile = null;
-    
-    if (compressionOptions) {
-        compressionOptions.forEach(option => {
-            option.addEventListener('click', () => {
-                compressionOptions.forEach(o => o.classList.remove('active'));
-                option.classList.add('active');
-                compressionLevel = option.dataset.level;
-            });
-        });
-    }
-    
+
     if (compressBtn) {
         compressBtn.addEventListener('click', async () => {
             const compressFileInput = document.getElementById('compress-file-input');
@@ -666,11 +484,10 @@ function initializePDFProcessing() {
             compressBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Compressing...';
             
             try {
-                await compressPDF(compressPdfFile, compressionLevel);
+                await compressPDF(compressPdfFile);
                 showAlert('PDF successfully compressed! Check your downloads.', 'success');
             } catch (error) {
                 showAlert('Error compressing PDF: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 compressBtn.disabled = false;
                 compressBtn.innerHTML = '<i class="fas fa-compress"></i> Compress PDF';
@@ -680,7 +497,7 @@ function initializePDFProcessing() {
     
     // Images to PDF functionality
     const pageSizeSelect = document.getElementById('page-size');
-    const orientationOptions = document.querySelectorAll('.orientation-option');
+    const orientationOptions = document.querySelectorAll('#images-to-pdf-section .orientation-option');
     const createPdfBtn = document.getElementById('create-pdf-btn');
     let pageSize = 'a4';
     let orientation = 'portrait';
@@ -695,8 +512,7 @@ function initializePDFProcessing() {
     if (orientationOptions) {
         orientationOptions.forEach(option => {
             option.addEventListener('click', () => {
-                orientationOptions.forEach(o => o.classList.remove('active'));
-                option.classList.add('active');
+                selectOption(orientationOptions, option);
                 orientation = option.dataset.orientation;
             });
         });
@@ -733,7 +549,6 @@ function initializePDFProcessing() {
                 showAlert('PDF successfully created! Check your downloads.', 'success');
             } catch (error) {
                 showAlert('Error creating PDF: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 createPdfBtn.disabled = false;
                 createPdfBtn.innerHTML = '<i class="fas fa-file-pdf"></i> Create PDF';
@@ -743,6 +558,7 @@ function initializePDFProcessing() {
     
     // PDF to Images functionality
     const formatOptions = document.querySelectorAll('.format-option');
+    const jpegQuality = document.getElementById('jpeg-quality');
     const qualitySlider = document.getElementById('quality-slider');
     const qualityLabel = document.querySelector('.quality-label');
     const extractBtn = document.getElementById('extract-btn');
@@ -753,9 +569,9 @@ function initializePDFProcessing() {
     if (formatOptions) {
         formatOptions.forEach(option => {
             option.addEventListener('click', () => {
-                formatOptions.forEach(o => o.classList.remove('active'));
-                option.classList.add('active');
+                selectOption(formatOptions, option);
                 imageFormat = option.dataset.format;
+                jpegQuality.hidden = imageFormat !== 'jpeg';
             });
         });
     }
@@ -765,11 +581,11 @@ function initializePDFProcessing() {
             imageQuality = parseInt(qualitySlider.value, 10);
             let qualityText;
             if (imageQuality <= 3) {
-                qualityText = 'Low Quality';
+                qualityText = 'Low quality';
             } else if (imageQuality <= 7) {
-                qualityText = 'Medium Quality';
+                qualityText = 'Medium quality';
             } else {
-                qualityText = 'High Quality';
+                qualityText = 'High quality';
             }
             qualityLabel.textContent = qualityText;
         });
@@ -799,7 +615,6 @@ function initializePDFProcessing() {
                 showAlert(`Successfully extracted ${selectedPages.length} image(s)! Check your downloads.`, 'success');
             } catch (error) {
                 showAlert('Error extracting images: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 extractBtn.disabled = false;
                 extractBtn.innerHTML = '<i class="fas fa-images"></i> Extract Images';
@@ -809,42 +624,40 @@ function initializePDFProcessing() {
 }
 
 function initializeNavigation() {
-    const navFeatures = document.querySelectorAll('.navbar-feature');
-    const sections = {
-        'PDF Merger': document.getElementById('pdf-merger-section'),
-        'PDF Splitter': document.getElementById('pdf-splitter-section'),
-        'PDF Compressor': document.getElementById('pdf-compressor-section'),
-        'Images to PDF': document.getElementById('images-to-pdf-section'),
-        'PDF to Images': document.getElementById('pdf-to-images-section'),
-        'PDF Security': document.getElementById('pdf-security-section'),
-        'PDF Watermark': document.getElementById('pdf-watermark-section'),
-        'Docs to PDF': document.getElementById('docs-to-pdf-section')
-    };
-    
-    navFeatures.forEach(feature => {
-        feature.addEventListener('click', function() {
-            // Update active class
-            navFeatures.forEach(f => f.classList.remove('active'));
-            this.classList.add('active');
-            
-            // Hide all sections
-            Object.values(sections).forEach(section => {
-                if (section) section.style.display = 'none';
-            });
-            
-            // Show selected section
-            const featureText = this.textContent.trim();
-            const targetSection = sections[featureText];
-            if (targetSection) {
-                targetSection.style.display = 'block';
-            }
+    const buttons = document.querySelectorAll('.navbar-feature');
+    const workspace = document.getElementById('workspace');
+    const title = document.getElementById('tool-title');
+    const description = document.getElementById('tool-description');
+    const illustration = document.getElementById('tool-illustration-icon');
+    let activeButton = document.querySelector('.navbar-feature.active');
+
+    for (const button of buttons) {
+        button.addEventListener('click', () => {
+            if (button === activeButton) return;
+
+            document.getElementById(activeButton.getAttribute('aria-controls')).hidden = true;
+            activeButton.classList.remove('active');
+            activeButton.removeAttribute('aria-current');
+
+            document.getElementById(button.getAttribute('aria-controls')).hidden = false;
+            button.classList.add('active');
+            button.setAttribute('aria-current', 'true');
+            activeButton = button;
+
+            title.textContent = button.querySelector('span').textContent;
+            description.textContent = button.dataset.description;
+            illustration.className = button.querySelector('i').className;
+
+            if (workspace.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
         });
-    });
-    
-    // Show PDF Merger by default
-    if (sections['PDF Merger']) {
-        sections['PDF Merger'].style.display = 'block';
     }
+}
+
+function selectOption(options, selected) {
+    options.forEach(option => {
+        option.classList.toggle('active', option === selected);
+        option.setAttribute('aria-pressed', String(option === selected));
+    });
 }
 
 function setupThemeSwitcher() {
@@ -874,35 +687,6 @@ function setupThemeSwitcher() {
             // Sync all toggles
             themeToggles.forEach(t => t.checked = this.checked);
         });
-    });
-}
-
-function initializeHamburger() {
-    const hamburger = document.getElementById('hamburger');
-    const navbarLinks = document.getElementById('navbar-links');
-    
-    if (!hamburger || !navbarLinks) return;
-    
-    hamburger.addEventListener('click', function() {
-        hamburger.classList.toggle('active');
-        navbarLinks.classList.toggle('active');
-    });
-    
-    // Close menu when clicking on nav items
-    const navFeatures = navbarLinks.querySelectorAll('.navbar-feature');
-    navFeatures.forEach(feature => {
-        feature.addEventListener('click', function() {
-            hamburger.classList.remove('active');
-            navbarLinks.classList.remove('active');
-        });
-    });
-    
-    // Close menu when clicking outside
-    document.addEventListener('click', function(e) {
-        if (!hamburger.contains(e.target) && !navbarLinks.contains(e.target)) {
-            hamburger.classList.remove('active');
-            navbarLinks.classList.remove('active');
-        }
     });
 }
 
@@ -997,7 +781,7 @@ async function splitPDFEachPage(file) {
     }
 }
 
-async function compressPDF(file, level) {
+async function compressPDF(file) {
     const arrayBuffer = await readFileAsArrayBuffer(file);
     const { PDFDocument } = PDFLib;
     const pdfDoc = await PDFDocument.load(arrayBuffer);
@@ -1050,7 +834,6 @@ async function createPDFFromImages(images, size, orientation) {
         } else if (image.type === 'image/png') {
             embeddedImage = await pdfDoc.embedPng(imageArrayBuffer);
         } else {
-            console.warn(`Unsupported image format: ${image.type}`);
             continue;
         }
         
@@ -1154,7 +937,6 @@ function showImagePreview(imageFiles) {
     const imagePreviewList = document.getElementById('image-preview-list');
     
     if (!imagePreviewContainer || !imagePreviewList) {
-        console.error('Image preview elements not found');
         return;
     }
     
@@ -1180,6 +962,7 @@ function showImagePreview(imageFiles) {
         // Create remove button
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-image';
+        removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
         removeBtn.innerHTML = '<i class="fas fa-times"></i>';
         removeBtn.onclick = () => removeImageFromPreview(previewItem);
         
@@ -1258,7 +1041,7 @@ function removeImageFromPreview(previewItem) {
         const imageDropZone = document.getElementById('image-drop-zone');
         const prompt = imageDropZone.querySelector('.drop-zone-prompt');
         if (prompt) {
-            prompt.textContent = 'Drag & drop image files here or click to browse';
+            prompt.textContent = 'Drop your images here';
         }
         
         showAlert('All images removed', 'info');
@@ -1272,7 +1055,6 @@ async function showPDFPagePreview(pdfFile) {
     const pdfPagesGrid = document.getElementById('pdf-pages-grid');
     
     if (!pdfPagePreview || !pdfPagesGrid) {
-        console.error('PDF page preview elements not found');
         return;
     }
     
@@ -1288,24 +1070,27 @@ async function showPDFPagePreview(pdfFile) {
         
         // Create preview for each page
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-            const pageItem = document.createElement('div');
-            pageItem.className = 'pdf-page-item';
+            const pageItem = document.createElement('button');
+            pageItem.type = 'button';
+            pageItem.setAttribute('aria-label', `Page ${pageNum}`);
+            pageItem.setAttribute('aria-pressed', 'true');
+            pageItem.className = 'pdf-page-item selected';
             pageItem.dataset.pageNumber = pageNum;
             
             // Add loading indicator
-            const loadingDiv = document.createElement('div');
+            const loadingDiv = document.createElement('span');
             loadingDiv.className = 'pdf-page-loading';
             loadingDiv.textContent = `Loading page ${pageNum}...`;
             pageItem.appendChild(loadingDiv);
             
             // Add page number
-            const pageNumber = document.createElement('div');
+            const pageNumber = document.createElement('span');
             pageNumber.className = 'page-number';
             pageNumber.textContent = pageNum;
             pageItem.appendChild(pageNumber);
             
             // Add selection indicator
-            const selectionIndicator = document.createElement('div');
+            const selectionIndicator = document.createElement('span');
             selectionIndicator.className = 'selection-indicator';
             selectionIndicator.innerHTML = '<i class="fas fa-check"></i>';
             pageItem.appendChild(selectionIndicator);
@@ -1327,13 +1112,9 @@ async function showPDFPagePreview(pdfFile) {
         // Initialize page selection controls
         initializePageSelectionControls();
         
-        // Select all pages by default
-        setTimeout(() => {
-            selectAllPages();
-        }, 100);
+        updateSelectedPagesCount();
         
     } catch (error) {
-        console.error('Error loading PDF preview:', error);
         showAlert('Error loading PDF preview: ' + error.message, 'danger');
     }
 }
@@ -1363,7 +1144,6 @@ async function renderPDFPage(pdf, pageNum, pageItem) {
         pageItem.insertBefore(canvas, pageItem.firstChild);
         
     } catch (error) {
-        console.error(`Error rendering page ${pageNum}:`, error);
         const loadingDiv = pageItem.querySelector('.pdf-page-loading');
         if (loadingDiv) {
             loadingDiv.textContent = `Error loading page ${pageNum}`;
@@ -1373,7 +1153,8 @@ async function renderPDFPage(pdf, pageNum, pageItem) {
 }
 
 function togglePageSelection(pageItem) {
-    pageItem.classList.toggle('selected');
+    const selected = pageItem.classList.toggle('selected');
+    pageItem.setAttribute('aria-pressed', String(selected));
     updateSelectedPagesCount();
 }
 
@@ -1381,6 +1162,7 @@ function selectAllPages() {
     const pageItems = document.querySelectorAll('.pdf-page-item');
     pageItems.forEach(item => {
         item.classList.add('selected');
+        item.setAttribute('aria-pressed', 'true');
     });
     updateSelectedPagesCount();
 }
@@ -1389,6 +1171,7 @@ function deselectAllPages() {
     const pageItems = document.querySelectorAll('.pdf-page-item');
     pageItems.forEach(item => {
         item.classList.remove('selected');
+        item.setAttribute('aria-pressed', 'false');
     });
     updateSelectedPagesCount();
 }
@@ -1426,12 +1209,11 @@ function initializePageSelectionControls() {
     }
 }
 // Docs to PDF Functions
-function showDocsPreview(docFiles) {
+function showDocsPreview(docFiles, selectedFiles) {
     const docsPreviewContainer = document.getElementById('docs-preview-container');
     const docsPreviewList = document.getElementById('docs-preview-list');
     
     if (!docsPreviewContainer || !docsPreviewList) {
-        console.error('Docs preview elements not found');
         return;
     }
     
@@ -1439,10 +1221,11 @@ function showDocsPreview(docFiles) {
     docsPreviewList.innerHTML = '';
     
     // Create preview items for each document
-    docFiles.forEach((file, index) => {
+    docFiles.forEach(file => {
         const previewItem = document.createElement('div');
         previewItem.className = 'docs-preview-item';
         previewItem.dataset.fileName = file.name;
+        previewItem.dataset.fileIndex = selectedFiles.indexOf(file);
         
         // Get file icon based on type
         const fileIcon = getFileIcon(file);
@@ -1473,6 +1256,7 @@ function showDocsPreview(docFiles) {
         
         const removeBtn = document.createElement('button');
         removeBtn.className = 'btn-remove-doc';
+        removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
         removeBtn.innerHTML = '<i class="fas fa-times"></i>';
         removeBtn.onclick = () => removeDocFromPreview(previewItem);
         
@@ -1546,7 +1330,7 @@ function removeDocFromPreview(previewItem) {
         const docsDropZone = document.getElementById('docs-drop-zone');
         const prompt = docsDropZone.querySelector('.drop-zone-prompt');
         if (prompt) {
-            prompt.innerHTML = 'Drag & drop documents here or click to browse<br><small>Supports: DOCX, PPTX, TXT, RTF, HTML</small>';
+            prompt.textContent = 'Drop your documents here';
         }
         
         showAlert('All documents removed', 'info');
@@ -1556,39 +1340,21 @@ function removeDocFromPreview(previewItem) {
 }
 
 function initializeDocsProcessing() {
-    console.log('Initializing Docs to PDF processing...');
     
-    // Page size selection
-    const docsPageSize = document.getElementById('docs-page-size');
-    let pageSize = 'a4';
-    
-    if (docsPageSize) {
-        docsPageSize.addEventListener('change', () => {
-            pageSize = docsPageSize.value;
-        });
-    }
-    
-    // Orientation options
     const orientationOptions = document.querySelectorAll('#docs-to-pdf-section .orientation-option');
-    let orientation = 'portrait';
-    
-    if (orientationOptions.length > 0) {
-        orientationOptions.forEach(option => {
-            option.addEventListener('click', function() {
-                orientationOptions.forEach(o => o.classList.remove('active'));
-                this.classList.add('active');
-                orientation = this.dataset.orientation;
-            });
-        });
-    }
-    
+    orientationOptions.forEach(option => {
+        option.addEventListener('click', () => selectOption(orientationOptions, option));
+    });
+
     // Convert button
     const convertDocsBtn = document.getElementById('convert-docs-btn');
     
     if (convertDocsBtn) {
         convertDocsBtn.addEventListener('click', async function() {
             const docsFileInput = document.getElementById('docs-file-input');
-            if (!docsFileInput || docsFileInput.files.length === 0) {
+            const documentRows = document.querySelectorAll('.docs-preview-item');
+            const files = Array.from(documentRows, row => docsFileInput.files[row.dataset.fileIndex]);
+            if (!files.length) {
                 showAlert('Please select document files to convert', 'danger');
                 return;
             }
@@ -1600,11 +1366,10 @@ function initializeDocsProcessing() {
             convertDocsBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Converting...';
             
             try {
-                await convertDocumentsToPDF(docsFileInput.files, settings);
+                await convertDocumentsToPDF(files, settings);
                 showAlert('Documents successfully converted to PDF! Check your downloads.', 'success');
             } catch (error) {
                 showAlert('Error converting documents: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 convertDocsBtn.disabled = false;
                 convertDocsBtn.innerHTML = '<i class="fas fa-file-pdf"></i> Convert to PDF';
@@ -1617,10 +1382,6 @@ function getConversionSettings() {
     return {
         pageSize: document.getElementById('docs-page-size')?.value || 'a4',
         orientation: document.querySelector('#docs-to-pdf-section .orientation-option.active')?.dataset.orientation || 'portrait',
-        preserveFormatting: document.getElementById('preserve-formatting')?.checked || true,
-        includeHeadersFooters: document.getElementById('include-headers-footers')?.checked || true,
-        embedFonts: document.getElementById('embed-fonts')?.checked || false,
-        optimizeImages: document.getElementById('optimize-images')?.checked || false,
         margins: {
             top: parseInt(document.getElementById('margin-top')?.value || '20', 10),
             right: parseInt(document.getElementById('margin-right')?.value || '20', 10),
@@ -1631,7 +1392,7 @@ function getConversionSettings() {
 }
 
 async function convertDocumentsToPDF(files, settings) {
-    const { PDFDocument, PageSizes, rgb } = PDFLib;
+    const { PDFDocument, PageSizes } = PDFLib;
     
     // Get page dimensions
     let pageWidth, pageHeight;
@@ -1699,7 +1460,6 @@ async function convertDocumentsToPDF(files, settings) {
             download(blob, filename, 'application/pdf');
             
         } catch (error) {
-            console.error(`Error converting ${file.name}:`, error);
             throw new Error(`Failed to convert ${file.name}: ${error.message}`);
         }
     }
@@ -1729,8 +1489,7 @@ async function convertTextToPDF(pdfDoc, content, pageWidth, pageHeight, marginLe
         currentPage.drawText(line, {
             x: marginLeft,
             y: currentY,
-            size: fontSize,
-            color: rgb(0, 0, 0)
+            size: fontSize
         });
         
         currentY -= lineHeight;
@@ -1810,7 +1569,6 @@ function readFileAsText(file) {
 }
 // PDF Security Functions
 function initializePDFSecurity() {
-    console.log('Initializing PDF Security...');
     
     // Security mode selection
     const securityModes = document.querySelectorAll('.security-mode');
@@ -1822,8 +1580,7 @@ function initializePDFSecurity() {
     if (securityModes.length > 0) {
         securityModes.forEach(mode => {
             mode.addEventListener('click', function() {
-                securityModes.forEach(m => m.classList.remove('active'));
-                this.classList.add('active');
+                selectOption(securityModes, this);
                 securityMode = this.dataset.mode;
                 
                 if (addPasswordOptions && removePasswordOptions && securityBtnText) {
@@ -1852,9 +1609,11 @@ function initializePDFSecurity() {
             if (targetInput.type === 'password') {
                 targetInput.type = 'text';
                 icon.className = 'fas fa-eye-slash';
+                this.setAttribute('aria-label', 'Hide password');
             } else {
                 targetInput.type = 'password';
                 icon.className = 'fas fa-eye';
+                this.setAttribute('aria-label', 'Show password');
             }
         });
     });
@@ -1884,7 +1643,6 @@ function initializePDFSecurity() {
     
     if (securityDropZone && securityFileInput) {
         setupUploadSection(securityDropZone, securityFileInput, securityBrowseBtn, (files) => {
-            console.log('Security files selected:', files.length);
             if (files.length > 0 && files[0].type === 'application/pdf') {
                 const prompt = securityDropZone.querySelector('.drop-zone-prompt');
                 if (prompt) {
@@ -1922,7 +1680,6 @@ function initializePDFSecurity() {
                 }
             } catch (error) {
                 showAlert('Error processing PDF: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 applySecurityBtn.disabled = false;
                 applySecurityBtn.innerHTML = originalText;
@@ -1981,131 +1738,77 @@ function updatePasswordStrength(password) {
 async function addPasswordToPDF(file) {
     const newPassword = document.getElementById('new-password').value;
     const confirmPassword = document.getElementById('confirm-password').value;
-    
+
     // Validate passwords
     if (!newPassword) {
         throw new Error('Please enter a password');
     }
-    
+
     if (newPassword.length < 6) {
         throw new Error('Password must be at least 6 characters long');
     }
-    
+
     if (newPassword !== confirmPassword) {
         throw new Error('Passwords do not match');
     }
-    
-    try {
-        // Use jsPDF to create a password-protected PDF
-        const { jsPDF } = window.jspdf;
-        
-        // Read the original PDF
-        const arrayBuffer = await readFileAsArrayBuffer(file);
-        const { PDFDocument } = PDFLib;
-        const originalPdf = await PDFDocument.load(arrayBuffer);
-        
-        // Create new jsPDF instance with encryption
-        const doc = new jsPDF({
-            encryption: {
-                userPassword: newPassword,
-                ownerPassword: newPassword + '_owner',
-                userPermissions: ['print', 'modify', 'copy', 'annot-forms']
-            }
-        });
-        
-        // Convert original PDF pages to images and add to new PDF
-        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
-        const pdf = await loadingTask.promise;
-        const numPages = pdf.numPages;
-        
-        for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-            if (pageNum > 1) {
-                doc.addPage();
-            }
-            
-            const page = await pdf.getPage(pageNum);
-            const viewport = page.getViewport({ scale: 2.0 });
-            
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
-            
-            await page.render({
-                canvasContext: context,
-                viewport: viewport
-            }).promise;
-            
-            const imgData = canvas.toDataURL('image/jpeg', 0.95);
-            const imgWidth = doc.internal.pageSize.getWidth();
-            const imgHeight = (canvas.height * imgWidth) / canvas.width;
-            
-            doc.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
-        }
-        
-        // Save the encrypted PDF
-        const pdfBytes = doc.output('arraybuffer');
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const filename = `${file.name.replace('.pdf', '')}_protected.pdf`;
-        
-        download(blob, filename, 'application/pdf');
-        
-        showAlert(`PDF protected successfully! Password: "${newPassword}"`, 'success');
-        
-        // Clear password fields
-        document.getElementById('new-password').value = '';
-        document.getElementById('confirm-password').value = '';
-        document.getElementById('password-strength').style.display = 'none';
-        
-    } catch (error) {
-        console.error('Encryption error:', error);
-        // Fallback to metadata approach if encryption fails
-        await addPasswordToPDFFallback(file);
-    }
-}
 
-async function addPasswordToPDFFallback(file) {
-    const newPassword = document.getElementById('new-password').value;
-    const confirmPassword = document.getElementById('confirm-password').value;
-    
-    try {
-        const arrayBuffer = await readFileAsArrayBuffer(file);
-        const { PDFDocument } = PDFLib;
-        
-        // Load the PDF
-        const pdfDoc = await PDFDocument.load(arrayBuffer);
-        
-        // Create a new PDF document
-        const newPdfDoc = await PDFDocument.create();
-        
-        // Copy all pages
-        const pages = await newPdfDoc.copyPages(pdfDoc, pdfDoc.getPageIndices());
-        pages.forEach(page => newPdfDoc.addPage(page));
-        
-        // Set metadata to indicate password protection
-        newPdfDoc.setTitle(`[PROTECTED] ${pdfDoc.getTitle() || file.name}`);
-        newPdfDoc.setSubject(`Password protected PDF - Password: ${newPassword}`);
-        newPdfDoc.setKeywords(['password-protected', 'encrypted', 'secure']);
-        newPdfDoc.setProducer('WPDF - Password Protection Tool');
-        newPdfDoc.setCreator('WPDF Security');
-        
-        // Save the PDF
-        const pdfBytes = await newPdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const filename = `${file.name.replace('.pdf', '')}_protected.pdf`;
-        
-        download(blob, filename, 'application/pdf');
-        
-        showAlert(`PDF processed with password indicators. Note: Real encryption requires server-side processing. Password: "${newPassword}"`, 'info');
-        
-        // Clear password fields
-        document.getElementById('new-password').value = '';
-        document.getElementById('confirm-password').value = '';
-        document.getElementById('password-strength').style.display = 'none';
-        
-    } catch (error) {
-        throw new Error('Failed to add password protection: ' + error.message);
+    // Use jsPDF to create a password-protected PDF
+    const { jsPDF } = window.jspdf;
+
+    const arrayBuffer = await readFileAsArrayBuffer(file);
+
+    // Create new jsPDF instance with encryption
+    const doc = new jsPDF({
+        encryption: {
+            userPassword: newPassword,
+            ownerPassword: newPassword + '_owner',
+            userPermissions: ['print', 'modify', 'copy', 'annot-forms']
+        }
+    });
+
+    // Convert original PDF pages to images and add to new PDF
+    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+    const pdf = await loadingTask.promise;
+    const numPages = pdf.numPages;
+
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+        if (pageNum > 1) {
+            doc.addPage();
+        }
+
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2.0 });
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        await page.render({
+            canvasContext: context,
+            viewport: viewport
+        }).promise;
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        const imgWidth = doc.internal.pageSize.getWidth();
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+        doc.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
     }
+
+    // Save the encrypted PDF
+    const pdfBytes = doc.output('arraybuffer');
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const filename = `${file.name.replace('.pdf', '')}_protected.pdf`;
+
+    download(blob, filename, 'application/pdf');
+
+    showAlert('Password protection added. Check your downloads.', 'success');
+
+    // Clear password fields
+    document.getElementById('new-password').value = '';
+    document.getElementById('confirm-password').value = '';
+    document.getElementById('password-strength').style.display = 'none';
 }
 
 async function removePasswordFromPDF(file) {
@@ -2193,45 +1896,10 @@ async function removePasswordFromPDF(file) {
 
 // Initialize PDF Security when DOM is loaded
 document.addEventListener('DOMContentLoaded', function() {
-    // Add PDF Security to navigation initialization
-    const navFeatures = document.querySelectorAll('.navbar-feature');
-    const sections = {
-        'PDF Merger': document.getElementById('pdf-merger-section'),
-        'PDF Splitter': document.getElementById('pdf-splitter-section'),
-        'PDF Compressor': document.getElementById('pdf-compressor-section'),
-        'Images to PDF': document.getElementById('images-to-pdf-section'),
-        'PDF to Images': document.getElementById('pdf-to-images-section'),
-        'PDF Security': document.getElementById('pdf-security-section'),
-        'PDF Watermark': document.getElementById('pdf-watermark-section'),
-        'Docs to PDF': document.getElementById('docs-to-pdf-section')
-    };
-    
-    navFeatures.forEach(feature => {
-        feature.addEventListener('click', function() {
-            // Update active class
-            navFeatures.forEach(f => f.classList.remove('active'));
-            this.classList.add('active');
-            
-            // Hide all sections
-            Object.values(sections).forEach(section => {
-                if (section) section.style.display = 'none';
-            });
-            
-            // Show selected section
-            const featureText = this.textContent.trim();
-            const targetSection = sections[featureText];
-            if (targetSection) {
-                targetSection.style.display = 'block';
-            }
-        });
-    });
-    
-    // Initialize PDF Security
     initializePDFSecurity();
 });
 // PDF Watermarking Functions
 function initializeWatermarking() {
-    console.log('Initializing PDF Watermarking...');
     
     // Watermark file upload
     const watermarkDropZone = document.getElementById('watermark-drop-zone');
@@ -2241,7 +1909,6 @@ function initializeWatermarking() {
     
     if (watermarkDropZone && watermarkFileInput) {
         setupUploadSection(watermarkDropZone, watermarkFileInput, watermarkBrowseBtn, async (files) => {
-            console.log('Watermark files selected:', files.length);
             if (files.length > 0 && files[0].type === 'application/pdf') {
                 currentPdfFile = files[0];
                 const prompt = watermarkDropZone.querySelector('.drop-zone-prompt');
@@ -2268,8 +1935,7 @@ function initializeWatermarking() {
     if (watermarkTypes.length > 0) {
         watermarkTypes.forEach(type => {
             type.addEventListener('click', function() {
-                watermarkTypes.forEach(t => t.classList.remove('active'));
-                this.classList.add('active');
+                selectOption(watermarkTypes, this);
                 watermarkType = this.dataset.type;
                 
                 if (watermarkType === 'text') {
@@ -2289,16 +1955,16 @@ function initializeWatermarking() {
     // Image watermark upload
     const watermarkImageUpload = document.getElementById('watermark-image-upload');
     const watermarkImageInput = document.getElementById('watermark-image-input');
-    const imageBrowseBtn = document.getElementById('image-browse-btn');
+    const watermarkImageBrowseBtn = document.getElementById('watermark-image-browse-btn');
     
     if (watermarkImageUpload && watermarkImageInput) {
-        setupUploadSection(watermarkImageUpload, watermarkImageInput, imageBrowseBtn, (files) => {
+        setupUploadSection(watermarkImageUpload, watermarkImageInput, watermarkImageBrowseBtn, (files) => {
             if (files.length > 0 && files[0].type.startsWith('image/')) {
                 const file = files[0];
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     const preview = document.getElementById('watermark-image-preview');
-                    const container = document.getElementById('image-preview-container');
+                    const container = document.getElementById('watermark-image-preview-container');
                     if (preview && container) {
                         preview.src = e.target.result;
                         container.style.display = 'block';
@@ -2324,8 +1990,7 @@ function initializeWatermarking() {
     if (positionOptions.length > 0) {
         positionOptions.forEach(option => {
             option.addEventListener('click', function() {
-                positionOptions.forEach(o => o.classList.remove('active'));
-                this.classList.add('active');
+                selectOption(positionOptions, this);
                 selectedPosition = this.dataset.position;
                 
                 // Update preview when position changes
@@ -2445,7 +2110,6 @@ function initializeWatermarking() {
                 showAlert('Watermark applied successfully! Check your downloads.', 'success');
             } catch (error) {
                 showAlert('Error applying watermark: ' + error.message, 'danger');
-                console.error('Error:', error);
             } finally {
                 applyWatermarkBtn.disabled = false;
                 applyWatermarkBtn.innerHTML = originalText;
@@ -2454,71 +2118,71 @@ function initializeWatermarking() {
     }
 }
 
-// Initialize watermark preview
+let watermarkPreviewBase = null;
+let watermarkPreviewFile = null;
+let watermarkPreviewRevision = 0;
+
 async function initializeWatermarkPreview(pdfFile) {
     const previewSection = document.getElementById('watermark-preview-section');
-    const canvas = document.getElementById('watermark-preview-canvas');
-    
-    if (!previewSection || !canvas || !pdfFile) return;
-    
+    watermarkPreviewFile = pdfFile;
+    watermarkPreviewBase = null;
+    watermarkPreviewRevision++;
+    previewSection.style.display = 'none';
+
+    let loadingTask;
     try {
-        // Load first page of PDF
         const arrayBuffer = await readFileAsArrayBuffer(pdfFile);
-        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
         const pdf = await loadingTask.promise;
         const page = await pdf.getPage(1);
-        
-        // Set canvas size for better quality
         const viewport = page.getViewport({ scale: 1.2 });
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        
-        // Store original page data for re-rendering
-        canvas.originalPage = page;
-        canvas.originalViewport = viewport;
-        
-        // Initial render
-        await renderPreviewWithWatermark();
-        
-        // Show preview section
-        previewSection.style.display = 'block';
-        
+        const base = document.createElement('canvas');
+        base.width = viewport.width;
+        base.height = viewport.height;
+        await page.render({ canvasContext: base.getContext('2d'), viewport }).promise;
+
+        if (watermarkPreviewFile !== pdfFile) return;
+        watermarkPreviewBase = base;
+        await updateWatermarkPreview();
+        if (watermarkPreviewFile === pdfFile) previewSection.style.display = 'block';
     } catch (error) {
-        console.error('Error initializing preview:', error);
-        showAlert('Error loading PDF preview', 'danger');
+        if (watermarkPreviewFile === pdfFile) showAlert('Error loading PDF preview: ' + error.message, 'danger');
+    } finally {
+        await loadingTask?.destroy();
     }
 }
 
-// Render preview with watermark directly on canvas
-async function renderPreviewWithWatermark() {
-    const canvas = document.getElementById('watermark-preview-canvas');
-    if (!canvas || !canvas.originalPage) return;
-    
-    const context = canvas.getContext('2d');
-    const page = canvas.originalPage;
-    const viewport = canvas.originalViewport;
-    
-    // Clear canvas
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    
-    // Render PDF page
-    await page.render({
-        canvasContext: context,
-        viewport: viewport
-    }).promise;
-    
-    // Add watermark overlay
-    const settings = getWatermarkSettings();
-    
-    if (settings.type === 'text' && settings.text.trim()) {
-        await renderTextWatermarkOnCanvas(context, settings, canvas.width, canvas.height);
-    } else if (settings.type === 'image' && settings.imageFile) {
-        await renderImageWatermarkOnCanvas(context, settings, canvas.width, canvas.height);
+async function updateWatermarkPreview() {
+    const base = watermarkPreviewBase;
+    if (!base) return;
+
+    const revision = ++watermarkPreviewRevision;
+    const overlay = document.createElement('canvas');
+    overlay.width = base.width;
+    overlay.height = base.height;
+    const context = overlay.getContext('2d');
+    context.drawImage(base, 0, 0);
+
+    try {
+        const settings = getWatermarkSettings();
+        if (settings.type === 'text' && settings.text.trim()) {
+            renderTextWatermarkOnCanvas(context, settings, base.width, base.height);
+        } else if (settings.type === 'image' && settings.imageFile) {
+            await renderImageWatermarkOnCanvas(context, settings, base.width, base.height);
+        }
+
+        if (revision !== watermarkPreviewRevision) return;
+        const canvas = document.getElementById('watermark-preview-canvas');
+        canvas.width = base.width;
+        canvas.height = base.height;
+        canvas.getContext('2d').drawImage(overlay, 0, 0);
+    } catch (error) {
+        if (revision === watermarkPreviewRevision) showAlert('Error updating preview: ' + error.message, 'danger');
     }
 }
 
 // Render text watermark directly on canvas
-async function renderTextWatermarkOnCanvas(context, settings, canvasWidth, canvasHeight) {
+function renderTextWatermarkOnCanvas(context, settings, canvasWidth, canvasHeight) {
     // Save context state
     context.save();
     
@@ -2565,56 +2229,24 @@ async function renderTextWatermarkOnCanvas(context, settings, canvasWidth, canva
 
 // Render image watermark directly on canvas
 async function renderImageWatermarkOnCanvas(context, settings, canvasWidth, canvasHeight) {
-    return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = function() {
-            // Save context state
-            context.save();
-            
-            // Calculate scaled dimensions
-            const scale = settings.imageScale / 100;
-            const maxSize = Math.min(canvasWidth, canvasHeight) * 0.4;
-            
-            let imgWidth = this.naturalWidth * scale * 0.8;
-            let imgHeight = this.naturalHeight * scale * 0.8;
-            
-            // Maintain aspect ratio and limit size
-            if (imgWidth > maxSize || imgHeight > maxSize) {
-                const aspectRatio = this.naturalWidth / this.naturalHeight;
-                if (imgWidth > imgHeight) {
-                    imgWidth = maxSize;
-                    imgHeight = maxSize / aspectRatio;
-                } else {
-                    imgHeight = maxSize;
-                    imgWidth = maxSize * aspectRatio;
-                }
-            }
-            
-            // Calculate position
-            const position = calculateCanvasWatermarkPosition(settings.position, canvasWidth, canvasHeight, imgWidth, imgHeight);
-            
-            // Set opacity
-            context.globalAlpha = settings.opacity / 100;
-            
-            // Apply rotation
-            context.translate(position.x + imgWidth/2, position.y + imgHeight/2);
-            context.rotate((settings.rotation * Math.PI) / 180);
-            
-            // Draw image
-            context.drawImage(this, -imgWidth/2, -imgHeight/2, imgWidth, imgHeight);
-            
-            // Restore context state
-            context.restore();
-            resolve();
-        };
-        
-        // Load image from file
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            img.src = e.target.result;
-        };
-        reader.readAsDataURL(settings.imageFile);
-    });
+    const image = await createImageBitmap(settings.imageFile);
+    const scale = settings.imageScale / 100 * 0.8;
+    const maxSize = Math.min(canvasWidth, canvasHeight) * 0.4;
+    const fit = Math.min(scale, maxSize / Math.max(image.width, image.height));
+    const width = image.width * fit;
+    const height = image.height * fit;
+    const position = calculateCanvasWatermarkPosition(settings.position, canvasWidth, canvasHeight, width, height);
+
+    context.save();
+    try {
+        context.globalAlpha = settings.opacity / 100;
+        context.translate(position.x + width / 2, position.y + height / 2);
+        context.rotate((settings.rotation * Math.PI) / 180);
+        context.drawImage(image, -width / 2, -height / 2, width, height);
+    } finally {
+        context.restore();
+        image.close();
+    }
 }
 
 // Calculate watermark position for canvas rendering
@@ -2666,11 +2298,6 @@ function calculateCanvasWatermarkPosition(position, canvasWidth, canvasHeight, i
     }
     
     return { x, y };
-}
-
-// Update watermark preview (now renders on canvas)
-function updateWatermarkPreview() {
-    renderPreviewWithWatermark();
 }
 
 function getWatermarkSettings() {
