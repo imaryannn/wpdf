@@ -28,12 +28,70 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeNavigation();
 });
 
+const uploadSummaries = new WeakMap();
+
+function setUploadFiles(input, files) {
+    const transfer = new DataTransfer();
+    files.forEach(file => transfer.items.add(file));
+    input.files = transfer.files;
+    uploadSummaries.get(input)(files);
+}
+
 function setupUploadSection(dropZone, fileInput, browseBtn, fileHandler) {
+    const prompt = dropZone.querySelector('.drop-zone-prompt');
+    const hint = dropZone.querySelector('.drop-zone-hint');
+    const icon = dropZone.querySelector('.drop-zone-icon');
+    const emptyPrompt = prompt.textContent;
+    const emptyHint = hint.textContent;
+    const emptyIcon = icon.innerHTML;
+    const emptyButton = browseBtn.innerHTML;
+    const accept = fileInput.accept.split(',');
+    const imageInput = accept.includes('image/png');
+    const fileKind = imageInput ? 'images' : accept.includes('.pdf') ? 'PDFs' : 'documents';
+    const changeLabel = imageInput ? 'Change image' : 'Change file';
+    let currentFiles = [];
+
+    uploadSummaries.set(fileInput, files => {
+        currentFiles = files;
+        dropZone.classList.toggle('has-files', files.length > 0);
+        if (!files.length) {
+            prompt.textContent = emptyPrompt;
+            hint.textContent = emptyHint;
+            icon.innerHTML = emptyIcon;
+            browseBtn.innerHTML = emptyButton;
+            return;
+        }
+
+        prompt.textContent = files.length === 1 ? files[0].name : `${files.length} ${fileKind} selected`;
+        const size = formatFileSize(files.reduce((total, file) => total + file.size, 0));
+        hint.textContent = files.length === 1 ? size : `${size} total`;
+        icon.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
+        browseBtn.textContent = changeLabel + (fileInput.multiple ? 's' : '');
+    });
+
+    function selectFiles(fileList) {
+        const accepted = Array.from(fileList).filter(file => accept.some(type => {
+            if (type === '.pdf' && file.type === 'application/pdf') return true;
+            if (type.startsWith('.')) return file.name.toLowerCase().endsWith(type);
+            return file.type === type;
+        }));
+
+        if (!accepted.length) {
+            setUploadFiles(fileInput, currentFiles);
+            if (fileList.length) showAlert('Choose a file in one of the supported formats.', 'danger');
+            return;
+        }
+
+        const files = fileInput.multiple ? accepted : accepted.slice(0, 1);
+        setUploadFiles(fileInput, files);
+        fileHandler(files);
+    }
+
     dropZone.addEventListener('click', event => {
         if (!event.target.closest('button')) fileInput.click();
     });
     browseBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', () => fileHandler(fileInput.files));
+    fileInput.addEventListener('change', () => selectFiles(fileInput.files));
 
     for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
         dropZone.addEventListener(type, event => event.preventDefault());
@@ -50,22 +108,7 @@ function setupUploadSection(dropZone, fileInput, browseBtn, fileHandler) {
     dropZone.addEventListener('drop', event => {
         dropZone.classList.remove('drop-zone-active');
 
-        const accept = fileInput.accept.split(',');
-        const droppedFiles = Array.from(event.dataTransfer.files).filter(file =>
-            accept.some(type => type.startsWith('.') ? file.name.toLowerCase().endsWith(type) : file.type === type)
-        );
-
-        if (!droppedFiles.length) {
-            showAlert('Choose a file in one of the supported formats.', 'danger');
-            return;
-        }
-
-        const selection = new DataTransfer();
-        for (const file of fileInput.multiple ? droppedFiles : droppedFiles.slice(0, 1)) {
-            selection.items.add(file);
-        }
-        fileInput.files = selection.files;
-        fileHandler(fileInput.files);
+        selectFiles(event.dataTransfer.files);
     });
 }
 
@@ -102,137 +145,43 @@ function initializeUpload() {
     const docsFileInput = document.getElementById('docs-file-input');
     const docsBrowseBtn = document.getElementById('docs-browse-btn');
     
-    // Setup PDF Merger upload
     if (dropZone && fileInput) {
-        setupUploadSection(dropZone, fileInput, browseBtn, handleFiles);
+        setupUploadSection(dropZone, fileInput, browseBtn, () => {
+            submitBtn.disabled = false;
+        });
     }
-    
-    // Setup PDF Splitter upload
+
     if (splitDropZone && splitFileInput) {
-        setupUploadSection(splitDropZone, splitFileInput, splitBrowseBtn, (files) => {
-            if (files.length > 0 && files[0].type === 'application/pdf') {
-                const prompt = splitDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${files[0].name}`;
-                }
-                const splitOptions = document.getElementById('split-options');
-                if (splitOptions) {
-                    splitOptions.style.display = 'block';
-                }
-            }
+        setupUploadSection(splitDropZone, splitFileInput, splitBrowseBtn, () => {
+            document.getElementById('split-options').style.display = 'block';
         });
     }
-    
-    // Setup PDF Compressor upload
+
     if (compressDropZone && compressFileInput) {
-        setupUploadSection(compressDropZone, compressFileInput, compressBrowseBtn, (files) => {
-            if (files.length > 0 && files[0].type === 'application/pdf') {
-                const prompt = compressDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${files[0].name}`;
-                }
-                const compressOptions = document.getElementById('compress-options');
-                if (compressOptions) {
-                    compressOptions.style.display = 'block';
-                }
-            }
+        setupUploadSection(compressDropZone, compressFileInput, compressBrowseBtn, () => {
+            document.getElementById('compress-options').style.display = 'block';
         });
     }
-    
-    // Setup Images to PDF upload
+
     if (imageDropZone && imageFileInput) {
-        setupUploadSection(imageDropZone, imageFileInput, imageBrowseBtn, (files) => {
-            const imageFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
-            if (imageFiles.length > 0) {
-                const prompt = imageDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected ${imageFiles.length} image(s)`;
-                }
-                const imageOptions = document.getElementById('image-options');
-                if (imageOptions) {
-                    imageOptions.style.display = 'block';
-                }
-                
-                // Show image preview and arrangement
-                showImagePreview(imageFiles);
-            }
+        setupUploadSection(imageDropZone, imageFileInput, imageBrowseBtn, files => {
+            document.getElementById('image-options').style.display = 'block';
+            showImagePreview(files);
         });
     }
-    
-    // Setup PDF to Images upload
+
     if (extractDropZone && extractFileInput) {
-        setupUploadSection(extractDropZone, extractFileInput, extractBrowseBtn, async (files) => {
-            if (files.length > 0 && files[0].type === 'application/pdf') {
-                const prompt = extractDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${files[0].name}`;
-                }
-                const extractOptions = document.getElementById('extract-options');
-                if (extractOptions) {
-                    extractOptions.style.display = 'block';
-                }
-                
-                // Show PDF page preview for selection
-                await showPDFPagePreview(files[0]);
-            }
+        setupUploadSection(extractDropZone, extractFileInput, extractBrowseBtn, files => {
+            document.getElementById('extract-options').style.display = 'block';
+            showPDFPagePreview(files[0]);
         });
     }
-    
-    // Setup Docs to PDF upload
+
     if (docsDropZone && docsFileInput) {
-        setupUploadSection(docsDropZone, docsFileInput, docsBrowseBtn, (files) => {
-            const supportedFiles = Array.from(files).filter(file => {
-                const supportedTypes = [
-                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // DOCX
-                    'application/vnd.openxmlformats-officedocument.presentationml.presentation', // PPTX
-                    'text/plain', // TXT
-                    'application/rtf', // RTF
-                    'text/html', // HTML
-                    'text/htm' // HTM
-                ];
-                return supportedTypes.includes(file.type) || 
-                       file.name.toLowerCase().endsWith('.docx') ||
-                       file.name.toLowerCase().endsWith('.pptx') ||
-                       file.name.toLowerCase().endsWith('.txt') ||
-                       file.name.toLowerCase().endsWith('.rtf') ||
-                       file.name.toLowerCase().endsWith('.html') ||
-                       file.name.toLowerCase().endsWith('.htm');
-            });
-            
-            if (supportedFiles.length > 0) {
-                const prompt = docsDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `${supportedFiles.length} document${supportedFiles.length === 1 ? '' : 's'} selected`;
-                }
-                const docsOptions = document.getElementById('docs-options');
-                if (docsOptions) {
-                    docsOptions.style.display = 'block';
-                }
-                
-                // Show document preview
-                showDocsPreview(supportedFiles, Array.from(files));
-            } else {
-                showAlert('Please select supported document files (DOCX, PPTX, TXT, RTF, HTML)', 'danger');
-            }
+        setupUploadSection(docsDropZone, docsFileInput, docsBrowseBtn, files => {
+            document.getElementById('docs-options').style.display = 'block';
+            showDocsPreview(files);
         });
-    }
-    
-
-    
-    function handleFiles(files) {
-        const pdfFiles = Array.from(files).filter(file => file.type === 'application/pdf');
-        submitBtn.disabled = !pdfFiles.length;
-
-        const prompt = dropZone.querySelector('.drop-zone-prompt');
-        if (!pdfFiles.length) {
-            prompt.textContent = 'Drop your PDFs here';
-            if (files.length) showAlert('Please select PDF files only.', 'danger');
-            return;
-        }
-
-        const names = pdfFiles.slice(0, 3).map(file => file.name).join(', ');
-        const remaining = pdfFiles.length > 3 ? ` and ${pdfFiles.length - 3} more` : '';
-        prompt.textContent = `${names}${remaining}`;
     }
 
     // Initialize PDF processing functionality
@@ -266,6 +215,10 @@ function initializeMergerWorkflow() {
         if (!merger.hidden) focusTarget.focus();
     }
 
+    function orderedFiles() {
+        return Array.from(fileList.children, row => uploadedFiles[row.dataset.fileIndex]);
+    }
+
     function updateFileActions() {
         for (const row of fileList.children) {
             row.querySelector('[data-move="up"]').disabled = !row.previousElementSibling;
@@ -283,7 +236,7 @@ function initializeMergerWorkflow() {
     }
 
     submitBtn.addEventListener('click', () => {
-        uploadedFiles = Array.from(fileInput.files).filter(file => file.type === 'application/pdf');
+        uploadedFiles = Array.from(fileInput.files);
         if (!uploadedFiles.length) return;
 
         fileList.replaceChildren();
@@ -325,6 +278,8 @@ function initializeMergerWorkflow() {
         if (button.classList.contains('btn-remove')) {
             const nextRow = row.nextElementSibling || row.previousElementSibling;
             row.remove();
+            setUploadFiles(fileInput, orderedFiles());
+            submitBtn.disabled = !fileList.children.length;
             updateFileActions();
             (nextRow?.querySelector('.btn-remove') || document.getElementById('back-to-upload-btn')).focus();
             return;
@@ -342,18 +297,20 @@ function initializeMergerWorkflow() {
     });
 
     document.getElementById('back-to-upload-btn').addEventListener('click', () => {
-        if (!mergeBtn.dataset.processing) showPanel(upload, submitBtn);
+        if (mergeBtn.dataset.processing) return;
+        setUploadFiles(fileInput, orderedFiles());
+        showPanel(upload, submitBtn.disabled ? browseBtn : submitBtn);
     });
 
     mergeBtn.addEventListener('click', async () => {
-        const orderedFiles = Array.from(fileList.children, row => uploadedFiles[row.dataset.fileIndex]);
+        const files = orderedFiles();
         mergeBtn.disabled = true;
         mergeBtn.dataset.processing = 'true';
         const originalLabel = mergeBtn.innerHTML;
         mergeBtn.textContent = 'Merging…';
 
         try {
-            await mergePDFs(orderedFiles);
+            await mergePDFs(files);
             showPanel(result, result.querySelector('h2'));
         } catch (error) {
             showAlert('Error merging PDFs: ' + error.message, 'danger');
@@ -367,10 +324,9 @@ function initializeMergerWorkflow() {
     document.getElementById('start-over-btn').addEventListener('click', () => {
         URL.revokeObjectURL(downloadBtn.href);
         downloadBtn.removeAttribute('href');
-        fileInput.value = '';
+        setUploadFiles(fileInput, []);
         fileList.replaceChildren();
         uploadedFiles = [];
-        upload.querySelector('.drop-zone-prompt').textContent = 'Drop your PDFs here';
         submitBtn.disabled = true;
         showPanel(upload, browseBtn);
     });
@@ -530,11 +486,8 @@ function initializePDFProcessing() {
             }
             
             // Get ordered files based on current arrangement
-            const orderedImages = Array.from(imageItems).map(item => {
-                const fileName = item.dataset.fileName;
-                const imageFileInput = document.getElementById('image-file-input');
-                return Array.from(imageFileInput.files).find(file => file.name === fileName);
-            }).filter(file => file);
+            const imageFileInput = document.getElementById('image-file-input');
+            const orderedImages = Array.from(imageItems, item => imageFileInput.files[item.dataset.fileIndex]);
             
             if (orderedImages.length === 0) {
                 showAlert('No valid image files found', 'danger');
@@ -947,7 +900,7 @@ function showImagePreview(imageFiles) {
     imageFiles.forEach((file, index) => {
         const previewItem = document.createElement('div');
         previewItem.className = 'image-preview-item';
-        previewItem.dataset.fileName = file.name;
+        previewItem.dataset.fileIndex = index;
         
         // Create image element
         const img = document.createElement('img');
@@ -1008,47 +961,30 @@ function updatePageNumbers() {
     });
 }
 
+function removePreviewFile(item, fileInput) {
+    const list = item.parentElement;
+    const fileName = fileInput.files[item.dataset.fileIndex].name;
+    item.remove();
+
+    const rows = Array.from(list.children);
+    const remaining = rows.map(row => fileInput.files[row.dataset.fileIndex]);
+    rows.forEach((row, index) => { row.dataset.fileIndex = index; });
+    setUploadFiles(fileInput, remaining);
+    showAlert(`Removed ${fileName}`, 'info');
+}
+
 function removeImageFromPreview(previewItem) {
-    const fileName = previewItem.dataset.fileName;
-    
-    // Remove from preview
-    previewItem.remove();
-    
-    // Update page numbers
+    const fileInput = document.getElementById('image-file-input');
+    URL.revokeObjectURL(previewItem.querySelector('img').src);
+    removePreviewFile(previewItem, fileInput);
     updatePageNumbers();
-    
-    // Check if any images remain
-    const remainingItems = document.querySelectorAll('.image-preview-item');
-    if (remainingItems.length === 0) {
-        const imagePreviewContainer = document.getElementById('image-preview-container');
-        const imageOptions = document.getElementById('image-options');
-        
-        if (imagePreviewContainer) {
-            imagePreviewContainer.style.display = 'none';
-        }
-        
-        if (imageOptions) {
-            imageOptions.style.display = 'none';
-        }
-        
-        // Reset file input
-        const imageFileInput = document.getElementById('image-file-input');
-        if (imageFileInput) {
-            imageFileInput.value = '';
-        }
-        
-        // Reset drop zone prompt
-        const imageDropZone = document.getElementById('image-drop-zone');
-        const prompt = imageDropZone.querySelector('.drop-zone-prompt');
-        if (prompt) {
-            prompt.textContent = 'Drop your images here';
-        }
-        
-        showAlert('All images removed', 'info');
-    } else {
-        showAlert(`Removed ${fileName}`, 'info');
+    if (!fileInput.files.length) {
+        document.getElementById('image-preview-container').style.display = 'none';
+        document.getElementById('image-options').style.display = 'none';
+        document.getElementById('image-browse-btn').focus();
     }
 }
+
 // PDF Page Preview and Selection Functions
 async function showPDFPagePreview(pdfFile) {
     const pdfPagePreview = document.getElementById('pdf-page-preview');
@@ -1209,7 +1145,7 @@ function initializePageSelectionControls() {
     }
 }
 // Docs to PDF Functions
-function showDocsPreview(docFiles, selectedFiles) {
+function showDocsPreview(docFiles) {
     const docsPreviewContainer = document.getElementById('docs-preview-container');
     const docsPreviewList = document.getElementById('docs-preview-list');
     
@@ -1221,11 +1157,10 @@ function showDocsPreview(docFiles, selectedFiles) {
     docsPreviewList.innerHTML = '';
     
     // Create preview items for each document
-    docFiles.forEach(file => {
+    docFiles.forEach((file, index) => {
         const previewItem = document.createElement('div');
         previewItem.className = 'docs-preview-item';
-        previewItem.dataset.fileName = file.name;
-        previewItem.dataset.fileIndex = selectedFiles.indexOf(file);
+        previewItem.dataset.fileIndex = index;
         
         // Get file icon based on type
         const fileIcon = getFileIcon(file);
@@ -1301,41 +1236,12 @@ function getFileType(file) {
 }
 
 function removeDocFromPreview(previewItem) {
-    const fileName = previewItem.dataset.fileName;
-    
-    // Remove from preview
-    previewItem.remove();
-    
-    // Check if any documents remain
-    const remainingItems = document.querySelectorAll('.docs-preview-item');
-    if (remainingItems.length === 0) {
-        const docsPreviewContainer = document.getElementById('docs-preview-container');
-        const docsOptions = document.getElementById('docs-options');
-        
-        if (docsPreviewContainer) {
-            docsPreviewContainer.style.display = 'none';
-        }
-        
-        if (docsOptions) {
-            docsOptions.style.display = 'none';
-        }
-        
-        // Reset file input
-        const docsFileInput = document.getElementById('docs-file-input');
-        if (docsFileInput) {
-            docsFileInput.value = '';
-        }
-        
-        // Reset drop zone prompt
-        const docsDropZone = document.getElementById('docs-drop-zone');
-        const prompt = docsDropZone.querySelector('.drop-zone-prompt');
-        if (prompt) {
-            prompt.textContent = 'Drop your documents here';
-        }
-        
-        showAlert('All documents removed', 'info');
-    } else {
-        showAlert(`Removed ${fileName}`, 'info');
+    const fileInput = document.getElementById('docs-file-input');
+    removePreviewFile(previewItem, fileInput);
+    if (!fileInput.files.length) {
+        document.getElementById('docs-preview-container').style.display = 'none';
+        document.getElementById('docs-options').style.display = 'none';
+        document.getElementById('docs-browse-btn').focus();
     }
 }
 
@@ -1642,17 +1548,8 @@ function initializePDFSecurity() {
     const securityBrowseBtn = document.getElementById('security-browse-btn');
     
     if (securityDropZone && securityFileInput) {
-        setupUploadSection(securityDropZone, securityFileInput, securityBrowseBtn, (files) => {
-            if (files.length > 0 && files[0].type === 'application/pdf') {
-                const prompt = securityDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${files[0].name}`;
-                }
-                const securityOptions = document.getElementById('security-options');
-                if (securityOptions) {
-                    securityOptions.style.display = 'block';
-                }
-            }
+        setupUploadSection(securityDropZone, securityFileInput, securityBrowseBtn, () => {
+            document.getElementById('security-options').style.display = 'block';
         });
     }
     
@@ -1905,24 +1802,11 @@ function initializeWatermarking() {
     const watermarkDropZone = document.getElementById('watermark-drop-zone');
     const watermarkFileInput = document.getElementById('watermark-file-input');
     const watermarkBrowseBtn = document.getElementById('watermark-browse-btn');
-    let currentPdfFile = null;
     
     if (watermarkDropZone && watermarkFileInput) {
-        setupUploadSection(watermarkDropZone, watermarkFileInput, watermarkBrowseBtn, async (files) => {
-            if (files.length > 0 && files[0].type === 'application/pdf') {
-                currentPdfFile = files[0];
-                const prompt = watermarkDropZone.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${files[0].name}`;
-                }
-                const watermarkOptions = document.getElementById('watermark-options');
-                if (watermarkOptions) {
-                    watermarkOptions.style.display = 'block';
-                }
-                
-                // Initialize preview
-                await initializeWatermarkPreview(currentPdfFile);
-            }
+        setupUploadSection(watermarkDropZone, watermarkFileInput, watermarkBrowseBtn, files => {
+            document.getElementById('watermark-options').style.display = 'block';
+            initializeWatermarkPreview(files[0]);
         });
     }
     
@@ -1958,28 +1842,17 @@ function initializeWatermarking() {
     const watermarkImageBrowseBtn = document.getElementById('watermark-image-browse-btn');
     
     if (watermarkImageUpload && watermarkImageInput) {
-        setupUploadSection(watermarkImageUpload, watermarkImageInput, watermarkImageBrowseBtn, (files) => {
-            if (files.length > 0 && files[0].type.startsWith('image/')) {
-                const file = files[0];
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const preview = document.getElementById('watermark-image-preview');
-                    const container = document.getElementById('watermark-image-preview-container');
-                    if (preview && container) {
-                        preview.src = e.target.result;
-                        container.style.display = 'block';
-                    }
-                    
-                    // Update preview when image changes
-                    updateWatermarkPreview();
-                };
-                reader.readAsDataURL(file);
-                
-                const prompt = watermarkImageUpload.querySelector('.drop-zone-prompt');
-                if (prompt) {
-                    prompt.textContent = `Selected: ${file.name}`;
-                }
-            }
+        setupUploadSection(watermarkImageUpload, watermarkImageInput, watermarkImageBrowseBtn, files => {
+            const file = files[0];
+            const reader = new FileReader();
+            reader.onload = () => {
+                if (watermarkImageInput.files[0] !== file) return;
+                const preview = document.getElementById('watermark-image-preview');
+                preview.src = reader.result;
+                document.getElementById('watermark-image-preview-container').style.display = 'block';
+                updateWatermarkPreview();
+            };
+            reader.readAsDataURL(file);
         });
     }
     
